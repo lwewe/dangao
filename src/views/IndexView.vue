@@ -107,7 +107,7 @@
       <div class="cakeBrand">
         <div class="brandtitleBox">
           <div class="title"><span>品牌</span><span style="color: #342C2C;margin-left: 5px;font-size: 11px;">|</span>
-            <span class="bgadd" @click="addgo(1)">饮品直冲</span><span class="bgadds" @click="addgo(2)">电子券</span>
+            <span class="bgadd" @click="addgo(1)">饮品直充</span><span class="bgadds" @click="addgo(2)">电子券</span>
           </div>
           <div class="seeAll" @click="toOtherNext('/orderfood?active=2')">
 

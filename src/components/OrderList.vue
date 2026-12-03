@@ -128,69 +128,53 @@
 
         <!--    点餐-->
 
+        <!--    点餐-->
         <div class="listItem2" v-else-if="item.ord_bs == 4"
           @click="toorderOrder(item.id, item.pf, item.storeId, item.type)">
           <div class="orderNo">
             <div class="orderNum orderTime">订单号:{{ item.orderid }}</div>
-
             <div>
-
               <div class="otherType">{{ item.statusstr }}</div>
-
             </div>
           </div>
           <!--      影片-->
-
-          <div v-if="item.type == 3" class="filmBox" v-for="item2 in JSON.parse(item.products)" :key="item2.id">
-            <!--                        {{item2}}-->
+          <div v-if="item.type == 3" class="filmBox" v-for="(item2, idx2) in getGoodsList(item)"
+            :key="item2.id || idx2">
             <div class="film">
               <div class="filmImg">
-                <img class="img" :src="item2.goodsImage || 'http://yxfmm.bjyxfl.com/imgs/default-image.png'" alt="">
+                <img class="img" :src="getImgUrl(item2)" @error="onImgError" alt="">
               </div>
               <div class="rightBox">
-                <div class="filmName">{{
-                  item2.goodsName
-                }}
-                </div>
-
-              </div>
-            </div>
-          </div>
-          <div v-if="item.type != 3" class="filmBox" v-for="item2 in JSON.parse(item.goods)" :key="item2.id">
-            <!--                        {{item2}}-->
-            <div class="film">
-              <div class="filmImg">
-                <img class="img" :src="item2.goodImg || item2.itemImage || item2.imageUrl || item2.itemImage" alt="">
-              </div>
-              <div class="rightBox">
-                <div class="filmName">{{
-                  item2.goodName || item2.itemName || item2.nameCn || item2.itemName
-                }}
-                </div>
-                <div class="startTime textBox" style="margin-top: 0px">
-                  {{
-                    item2.listname || item2.goodlistname || item2.listname || item2.config
-                  }}
+                <div class="filmName">{{ item2.goodsName || item2.productName || item2.goodName }}</div>
+                <div class="startTime textBox" style="margin-top: 0px" v-if="getGoodsSpec(item2)">
+                  {{ getGoodsSpec(item2) }}
                 </div>
               </div>
             </div>
           </div>
 
-
-
-
+          <div v-if="item.type != 3" class="filmBox" v-for="(item2, idx2) in getGoodsList(item)"
+            :key="item2.id || item2.goodsOrderId || item2.productCode || idx2">
+            <div class="film">
+              <div class="filmImg">
+                <img class="img" :src="getImgUrl(item2)" @error="onImgError" alt="">
+              </div>
+              <div class="rightBox">
+                <div class="filmName">{{ getGoodsName(item2) }}</div>
+                <div class="startTime textBox" style="margin-top: 0px" v-if="getGoodsSpec(item2)">
+                  {{ getGoodsSpec(item2) }}
+                </div>
+              </div>
+            </div>
+          </div>
 
           <!--      价格-->
           <div class="priceBox" style="margin-top: -1px">
-            <div>共{{ JSON.parse(item.goods).length }}件商品</div>
+            <div>共{{ getGoodsCount(item) }}件商品</div>
             <div>
               总计: <span class="priceNum">{{ item.zongji }}</span><span class="first">元</span>
             </div>
           </div>
-          <!--          <div class="button">-->
-          <!--            <div class="cancel">删除订单</div>-->
-          <!--            &lt;!&ndash;          <div class="cancel toPay">去支付</div>&ndash;&gt;-->
-          <!--          </div>-->
         </div>
 
         <!--    爷爷不泡茶 ord_bs == 10-->
@@ -219,11 +203,11 @@
           <div class="priceBox" style="margin-top: 3px">
             <div>
               共{{ safeParse(item.fuli).length }}件商品
-               
+
             </div>
             <div>
               总计: <span class="priceNum"><span style="font-size: 12px">￥</span>{{ item.total_fee || item.price
-                }}</span><span class="first">元</span>
+              }}</span><span class="first">元</span>
             </div>
           </div>
         </div>
@@ -345,6 +329,48 @@ export default {
     }
   },
   methods: {
+    // 兼容解析商品列表
+    getGoodsList(item) {
+      if (item.type == 3) {
+        try {
+          return typeof item.products === 'string' ? JSON.parse(item.products || '[]') : (item.products || [])
+        } catch (e) {
+          return []
+        }
+      }
+      try {
+        const arr = typeof item.goods === 'string' ? JSON.parse(item.goods || '[]') : (item.goods || [])
+        return Array.isArray(arr) ? arr : []
+      } catch (e) {
+        return []
+      }
+    },
+    // 累加件数
+    getGoodsCount(item) {
+      const list = this.getGoodsList(item)
+      return list.reduce((sum, g) => sum + (Number(g.num) || Number(g.quantity) || Number(g.count) || 1), 0)
+    },
+    // 兼容提取图片地址并转 https，去除导致裂图的 !img 后缀
+    getImgUrl(item) {
+      let url = item.goodImg || item.itemImage || item.imageUrl || item.productImage || ''
+      if (!url) return 'https://yxfmm.bjyxfl.com/imgs/default-image.png'
+      url = url.replace(/^http:\/\//, 'https://')
+      url = url.split('!')[0]
+      return url
+    },
+    // 图片加载失败兜底
+    onImgError(e) {
+      const fallback = 'https://yxfmm.bjyxfl.com/imgs/default-image.png'
+      if (e.target.src !== fallback) e.target.src = fallback
+    },
+    // 兼容提取商品名称
+    getGoodsName(item) {
+      return item.goodName || item.itemName || item.nameCn || item.productName || item.product_name || item.title || ''
+    },
+    // 兼容提取商品规格/备注
+    getGoodsSpec(item) {
+      return item.listname || item.goodlistname || item.config || item.memo || item.skuCode || ''
+    },
     safeParse(str) {
       try {
         const v = JSON.parse(str || '[]')
@@ -357,14 +383,14 @@ export default {
     toTeaOrder(id) {
       // window.location.href = this.$store.state.Shopbase + "/TeaOrderDetail?id=" + id  +  "&token=" + localStorage.getItem("token")
 
-       this.$router.push({ path: "/TeaOrderDetail", query: { id } })
+      this.$router.push({ path: "/TeaOrderDetail", query: { id } })
       // window.location.href = this.$store.state.Shopbase + "/TeaOrderDetail?id=" + id + "&token=" + localStorage.getItem("token")
     },
     toShopOrder(id) {
       window.location.href = this.$store.state.Shopbase + "/orderDetail?id=" + id + "&token=" + localStorage.getItem("token")
     },
     toorderOrder(id, pf, storeId, type) {
-      window.location.href = this.$store.state.Shopbase + "/orderOrderDetail?id=" + id + "&pf=" + pf + "&storeId=" + storeId + "&type=" + type + "&token=" + localStorage.getItem("token")
+      window.location.href = this.$store.state.Shopbase + "/orderOrderDetail?id=" + id + "&pf=" + pf + "&storeId=" + storeId + "&type=" + type +  "&isNew=" + 1  + "&token=" + localStorage.getItem("token")
       // this.$router.push({path: "/orderOrderDetail", query: {id,pf,storeId}})
     },
     toDetail(id) {
@@ -648,9 +674,17 @@ export default {
 
       .filmImg {
         width: 77px;
-        //height: 77px;
+        height: 77px;
         border-radius: 3px;
         overflow: hidden;
+        background-color: #f5f5f5;
+
+        .img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          /* 保证图片不变形 */
+        }
       }
 
       .rightBox {

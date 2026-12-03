@@ -138,14 +138,15 @@
 
 <script>
 import PayPassword from "@/components/PayPassword.vue";
-// import {
-//   getDiancanOrderDetail,
-//   getDiancanCardList,
-//   calculateDiancanPay,
-//   payDiancanByCard,
-//   payDiancanByWechat,
-//   payDiancanSuccess
-// } from "@/api/diancan";
+import {
+  getDiancanOrderDetail,
+  getDiancanCardList,
+  calculateDiancanPay,
+  payDiancanByCard,
+  payDiancanByWechat,
+  payDiancanSuccess
+} from "@/api/diancan";
+import store from "@/store"; // 🚨 新增引入 store
 import wx from "weixin-js-sdk";
 
 export default {
@@ -232,8 +233,12 @@ export default {
     async fetchOrderInfo() {
       try {
         this.$toast.loading({ message: '加载中...', forbidClick: true, duration: 0 });
+        const token = localStorage.getItem('token') || '';
+        const channel_no = store.state.channel_no || '';
+
 
         const res = await getDiancanOrderDetail({
+          token: token, channel_no: channel_no,
           orderCode: this.orderCode,
           customerCode: this.customerCode,
           brandCode: this.brandCode,
@@ -268,9 +273,15 @@ export default {
     // ============ 获取福利卡列表 ============
     async fetchCardList() {
       try {
-        const res = await getDiancanCardList({});
+        const token = localStorage.getItem('token') || '';
+        const channel_no = store.state.channel_no || '';
+
+        const res = await getDiancanCardList({ token: token, channel_no: channel_no });
+
         if (res.code === 200 && res.data) {
-          this.cardList = res.data || [];
+          // 🚨 核心修复：取出 card_list 数组
+          this.cardList = res.data.card_list || [];
+
           // 默认选中第一张有余额的卡
           const validIndex = this.cardList.findIndex(card => parseFloat(card.price) > 0);
           this.selectedList = validIndex > -1 ? [validIndex] : [];
@@ -294,7 +305,10 @@ export default {
       const price = this.orderInfo.totalAmount || (parseFloat(this.money) / 100) || 0;
 
       try {
+        const token = localStorage.getItem('token') || '';
+        const channel_no = store.state.channel_no || '';
         const params = {
+          token: token, channel_no: channel_no,
           orderCode: this.orderCode,
           price: String(price)
         };
@@ -394,10 +408,14 @@ export default {
 
       try {
         this.$toast.loading({ message: '卡支付中...', forbidClick: true, duration: 0 });
+        const token = localStorage.getItem('token') || '';
+        const channel_no = store.state.channel_no || '';
 
         const res = await payDiancanByCard({
+          token: token,
+          channel_no: channel_no,
           orderCode: this.orderCode,
-          ka_ids: JSON.stringify(kaIds),
+          ka_ids: kaIds,
           pass: this.password,
           price: String(price)
         });
@@ -405,14 +423,51 @@ export default {
         this.$toast.clear();
         this.password = "";
 
-        if (res.code === 200) {
-          this.isPaying = false;
-          this.$toast.success('支付成功');
-          await this.callPaySuccess(res.data?.order_no || this.orderCode);
-          setTimeout(() => {
-            this.$router.replace({ path: "/orderInfo", query: { tabIndex: 0 } });
-          }, 1500);
+        // 🚨 核心判断：结合 code 和 status 来判断
+        if (res.code === 200 && res.status) {
+          const status = String(res.status); // 强制转成字符串比对
+
+          if (status === "6") {
+
+            // 状态 6 才是真正的支付成功
+            this.isPaying = false;
+            this.$toast.success('支付成功8');
+
+            // 🚨 1. 先用 try-catch 隔离回调接口，防止它报错阻断后续逻辑
+            try {
+
+              await this.callPaySuccess(res.data?.order_no || this.orderCode);
+            } catch (err) {
+              console.error('回调报错，但不影响跳转:', err);
+            }
+
+            // 🚨 2. 延迟 1.5 秒后，使用最暴力的方式强行跳转
+            setTimeout(() => {
+              // 无论你用 vue-router 还是 window.location，这句直接改浏览器地址栏最靠谱
+              window.location.href = 'http://yxfmm.bjyxfl.com/cake/#/order?tabIndex=1';
+
+              // 如果你想在当前页面刷新（注意：跳转后可能不需要重新加载，直接跳 hash 最好）
+              // window.location.hash = '#/order?tabIndex=1';
+            }, 1500);
+
+            // 🚨 3. 直接 return，别让代码走下面的 catch
+            return;
+          } else {
+            // 🚨 状态 1-5 都是失败，抛出对应的错误提示
+            this.isPaying = false;
+            const msgMap = {
+              "1": "请到个人中心设置支付密码！",
+              "2": "支付密码错误，请到个人中心修改支付密码！",
+              "3": "卡错误，请重新选卡",
+              "4": "订单已过期",
+              "5": "下单失败，请稍后重试"
+            };
+            const errMsg = msgMap[status] || res.msg || '支付失败';
+            this.$toast.fail(errMsg);
+          }
         } else {
+
+          // 接口都请求失败了 (比如 202 或者其他错误)
           this.isPaying = false;
           this.$toast.fail(res.msg || '卡支付失败');
         }
@@ -436,14 +491,19 @@ export default {
           this.isPaying = false;
           return;
         }
-
+        const channel_no = store.state.channel_no || '';
+        const token = localStorage.getItem('token') || '';
         // const price = this.payInfo?.wxprice || this.orderInfo.totalAmount || (parseFloat(this.money) / 100) || 0;
         const price = this.orderInfo.totalAmount || (parseFloat(this.money) / 100) || 0;
-        const kaIds = this.selectedCardIds.length > 0 ? this.selectedCardIds : [];
+        // const kaIds = this.selectedCardIds.length > 0 ? this.selectedCardIds : [];
+
+
+        const kaIds = this.payInfo?.ka_ids || this.selectedCardIds;
 
         const res = await payDiancanByWechat({
+          token: token, channel_no: channel_no,
           orderCode: this.orderCode,
-          ka_ids: JSON.stringify(kaIds),
+          ka_ids: kaIds,
           openid: openid,
           price: String(price)
         });
@@ -477,11 +537,11 @@ export default {
       };
 
       const onSuccess = () => {
-        that.$toast.success('支付成功');
+        that.$toast.success('支付成功0');
         that.isPaying = false;
         that.callPaySuccess(orderNo || that.orderCode);
         setTimeout(() => {
-          that.$router.replace({ path: "/orderInfo", query: { tabIndex: 0 } });
+          that.$router.replace({ path: "/order", query: { tabIndex: 1 } });
         }, 1500);
       };
       const onFail = () => {
@@ -517,7 +577,11 @@ export default {
     // ============ 支付完成回调 ============
     async callPaySuccess(orderNo) {
       try {
-        const res = await payDiancanSuccess({ order_no: orderNo || this.orderCode });
+
+        const token = localStorage.getItem('token') || '';
+        const channel_no = store.state.channel_no || '';
+
+        const res = await payDiancanSuccess({ token: token, channel_no: channel_no, order_no: orderNo || this.orderCode });
         console.log('支付回调结果:', res);
       } catch (e) {
         console.error('支付回调失败:', e);
@@ -576,9 +640,23 @@ export default {
       //   title: '支付规则',
       //   message: '1. 请选择要使用的乐汇卡\n2. 卡内余额足够时，直接使用卡支付\n3. 卡内余额不足时，自动使用卡+微信组合支付\n4. 未选择卡时，使用微信支付'
       // });
+    },
+    initVConsole() {
+      const ua = navigator.userAgent.toLowerCase();
+      const isMobile = /android|iphone|ipad|ipod|windows phone|mobile/.test(ua);
+      if (!isMobile || window.__vconsole_inited__) return;
+      window.__vconsole_inited__ = true;
+
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/vconsole@3.15.1/dist/vconsole.min.js';
+      script.onload = () => {
+        if (window.VConsole) new window.VConsole();
+      };
+      document.head.appendChild(script);
     }
   },
   created() {
+    // this.initVConsole()
     this.initParams();
     if (this.orderCode) {
       this.fetchOrderInfo();

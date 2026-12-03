@@ -1,6 +1,6 @@
 <template>
   <div class="orderfood">
-
+ 
     <NProgress v-if="loadingflag" />
     <!--    tab切换-->
     <div class="tabListBox">
@@ -216,7 +216,7 @@ export default {
         },
 
         {
-          title: "饮品直冲", isShow: false,
+          title: "饮品直充", isShow: false,
           active: 2,
           back: require("../../assets/zhichong/zj.png")
         },

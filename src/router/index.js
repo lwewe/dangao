@@ -2,6 +2,7 @@ import Vue from 'vue'
 import Router from 'vue-router'
 import HelloWorld from "@/HelloWorld.vue";
 import OrderFood from "@/views/store/OrderFood.vue";
+import OrderFood1 from "@/views/store/OrderFood1.vue";
 
 import FoodpayOrder from "@/views/store/FoodpayOrder.vue";
 import Select from '@/views/store/Select.vue'
@@ -376,6 +377,17 @@ const routes = [
             keep:true,
         }
     },
+    {
+        path: '/orderfood1',
+        component: OrderFood1,
+        meta: {
+            title: '到店消费',
+            keepAlive:true,
+            keep:true,
+        }
+    },
+
+
  {
         path: '/foodpayOrder',
         component: FoodpayOrder,
