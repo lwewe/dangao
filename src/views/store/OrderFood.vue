@@ -1,6 +1,6 @@
 <template>
   <div class="orderfood">
- 
+
     <NProgress v-if="loadingflag" />
     <!--    tab切换-->
     <div class="tabListBox">
@@ -25,10 +25,14 @@
       </div> -->
 
       <div class="pd0">
-        <div class="banner1" v-for="(item, index) in imgurlbox" :key="item.id" v-if="item.id != 25"
-          @click="goindex(index + 1, index <= 2 || index == 6 ? 1 : 2)">
-          <img class="img" :src="item.img" alt="">
+        <div class="img-grid-list">
+          <div class="grid-item" v-for="(item, index) in imgurlbox" :key="item.id || index"
+            @click="handleItemClick(item)">
+            <img :src="item.img || item.banner" alt="点餐卡片" class="card-img">
+          </div>
         </div>
+
+
       </div>
 
 
@@ -186,10 +190,14 @@ import { getWxLocation } from '@/utils/wxLocation'
 import { getBannerList, getBannerLists, getIsShowOder, sxfcard, brandnew, DangaoStore } from '@/api/service'
 import ElectronicCoupon from "@/components/select/ElectronicCoupon.vue";
 import { getBrandDirect } from "@/api/brand";
+import { getDiancanBrand, getDiancanBanner } from "@/api/diancan";
+import store from "@/store"; // 🚨 新增引入 store
 export default {
   components: { ElectronicCoupon },
   data() {
     return {
+      diancanBanner: '',        // 自助点餐顶部 banner
+      isGettingLocation: false, // 防重复点击跳转
       lastLoadTime: 0,
       searchCity: sessionStorage.getItem('cityName') || '',
       logoImg: '',
@@ -216,7 +224,7 @@ export default {
         },
 
         {
-          title: "饮品直充", isShow: false,
+          title: "饮品直冲", isShow: false,
           active: 2,
           back: require("../../assets/zhichong/zj.png")
         },
@@ -465,7 +473,7 @@ export default {
             '味多美', '元祖食品', '金凤成祥', '小丽都', '巴黎贝甜',
             '龙山村', '姆们', '泸溪河', '北京池田', 'DQ',
             '老莫西饼', '西村叔叔的店', '三宝乐', '𫖰客烘焙', 'FALANC CAKE',
-            '爸爸糖', '小咖咖啡','㞭客烘焙', 'cococean', '百果园', '茉莉奶白',
+            '爸爸糖', '小咖咖啡', '㞭客烘焙', 'cococean', '百果园', '茉莉奶白',
             '爷爷不泡茶', '周黑鸭', '北京来伊份', '正本原', '喜士蛋糕',
             '顶风针蛋糕', '明明烘焙', '夏埠村', '唐饼家', '五度蛋糕',
             '牛仕西饼屋' // 你文字里补充的，如果图里没有可以删掉
@@ -723,6 +731,98 @@ export default {
     todetail(id) {
       this.$router.push({ path: "/directCharge", query: { id } })
     },
+    // ===== 自助点餐双列卡片新增方法 =====
+    // 数据规范化：兼容 banner 列表 / diancan 列表两种结构
+    mapList(list) {
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(item => item.sh === undefined || item.sh === 1)
+        .sort((a, b) => (Number(b.px) || 0) - (Number(a.px) || 0))
+        .map(item => ({
+          id: item.id,
+          title: item.title,
+          xtitle: item.xtitle,
+          url: item.url,
+          img: item.img,
+          banner: item.banner,
+          px: item.px,
+          pid: item.pid
+        }));
+    },
+
+    // 卡片点击：url 优先，其次匹配品牌 code 走点餐跳转
+    handleItemClick(item) {
+      console.log("点击了卡片，ID:", item.id, "title:", item.title);
+
+      if (item.url && item.url !== '#') {
+        if (item.url.startsWith('/')) {
+          this.$router.push(item.url);
+        } else {
+          window.location.href = item.url;
+        }
+        return;
+      }
+
+      const brandMap = {
+        'sbk': 'sbk', 'kfc': 'kfc', 'mcd': 'mcd', 'lk': 'lk',
+        'cot': 'cot', 'pzh': 'pzh', 'tas': 'tas', 'nx': 'nx',
+        'chagee': 'chagee', 'dicos': 'dicos', 'molly': 'molly', 'guming': 'guming', 'xc': 'xc',
+        '星巴克': 'sbk', '肯德基': 'kfc', '麦当劳': 'mcd', '瑞幸': 'lk',
+        '瑞幸咖啡': 'lk', '库迪': 'cot', '库迪咖啡': 'cot', '必胜客': 'pzh',
+        '塔斯汀': 'tas', '塔斯汀中国汉堡': 'tas', '奈雪': 'nx', '奈雪的茶': 'nx',
+        '霸王茶姬': 'chagee', '德克士': 'dicos', '茉莉奶白': 'molly', '古茗': 'guming', '喜茶': 'xc'
+      };
+
+      const raw = (item.title || '').trim();
+      const brandCode = brandMap[raw.toLowerCase()] || brandMap[raw];
+
+      if (brandCode) {
+        this.goToDiancan(brandCode);
+        return;
+      }
+
+      console.warn('未匹配到品牌:', item.title);
+      this.$toast && this.$toast('暂未开放该品牌点餐');
+    },
+     async goToDiancan(brandCode) {
+  if (this.isGettingLocation) return;
+  this.isGettingLocation = true;
+
+  try {
+    this.$toast.loading({ message: '正在跳转点餐...', forbidClick: true, duration: 0 });
+
+    const token = localStorage.getItem('token') || ''; 
+    const channel_no = store.state.channel_no || '';
+
+    // 这里一定要确保 api/diancan.js 里的 getDiancanBrand 能把 channel_no 带上
+    const res = await getDiancanBrand({ 
+        token: token, 
+        channel_no: channel_no, 
+        brandCode: brandCode 
+    });
+
+    this.$toast.clear();
+    console.log('点餐品牌接口返回:', res);
+
+    if (res.code === 200 && res.data && res.data.url) {
+      // 获取到 url 后直接跳转
+      window.location.href = res.data.url;
+    } else {
+      this.$toast.fail(res.msg || '获取跳转链接失败');
+    }
+  } catch (error) {
+    console.error('点餐跳转失败:', error);
+    this.$toast.clear();
+    this.$toast.fail('跳转失败，请重试');
+  } finally {
+    this.isGettingLocation = false;
+  }
+},
+
+    handleBannerClick() {
+      console.log("点击了Banner");
+    },
+
     changeType(e) {
       if (this.active == e) return; // 重复点击不触发
       // this.active = Number(e);
@@ -759,18 +859,33 @@ export default {
       })
     },
     getlistpics() {
-      getBannerLists({
+      // 🚨 修改这里：
+      const token = localStorage.getItem('token') || '';
+      const channel_no = store.state.channel_no || '';
+
+      if (!token) {
+        this.loadingflag = false;
+        this.$toast('未获取到登录信息，请重新登录');
+        return;
+      }
+
+      getDiancanBanner({
+        token: token,
+        channel_no: channel_no, // 🚨 带上 channel_no
         flag: '1',
-        // type:'mdl'
       }).then(res => {
-        this.loadingflag = false
-        console.log(res);
+        this.loadingflag = false;
+        console.log('Banner数据:', res);
         if (res.code == 200) {
-          this.imgurlbox = res.data.list
-
+          this.imgurlbox = res.data.list || res.data;
+        } else {
+          this.$toast(res.msg || '获取列表失败');
         }
-
-      })
+      }).catch(err => {
+        this.loadingflag = false;
+        console.error(err);
+        this.$toast('网络请求异常');
+      });
     },
     goindex(num1, num2) {
       // if(num1==4){
@@ -1167,7 +1282,7 @@ export default {
       align-items: center;
 
       img {
-        width:50px;
+        width: 50px;
         height: 50px;
         border-radius: 8px;
         border: 1px solid #eee;
@@ -1177,7 +1292,7 @@ export default {
 
       .grid-brand-name {
         font-size: 13px;
-        color: #333; 
+        color: #333;
         text-align: center;
 
 
@@ -1305,4 +1420,62 @@ export default {
 
 
 //suixindui
+.leftwrap {
+  width: 100%;
+
+  .pd0 {
+    margin-top: 2px;
+    padding: 0px 10px 50px 10px;
+  }
+
+  .banner1 {
+    width: 49%;
+    margin-top: 5px;
+  }
+}
+
+/* ===== 自助点餐双列卡片 ===== */
+.banner {
+  width: 100%;
+  margin-bottom: 10px;
+
+  .topImg {
+    width: 100%;
+    display: block;
+    border-radius: 10px;
+  }
+}
+
+/* 双列图片列表 */
+.img-grid-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+
+  .grid-item {
+    width: 100%;
+    cursor: pointer;
+
+    .card-img {
+      width: 100%;
+      display: block;
+      object-fit: cover;
+      border-radius: 10px;
+    }
+
+    &:active {
+      opacity: 0.85;
+    }
+  }
+}
+
+/* 空状态 */
+.empty-tip {
+  text-align: center;
+  color: #999;
+  font-size: 14px;
+  padding: 40px 0;
+}
+
+//
 </style>
