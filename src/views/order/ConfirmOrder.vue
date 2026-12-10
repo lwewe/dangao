@@ -21,7 +21,7 @@
         </div>
       </div>
       <div>
-        <!--        :style="{border:radio==1? 'none':'',paddingTop:radio==1? '0':'',marginTop:radio==1? '0':''}"-->
+
         <div class="phoneBox phoneBox1">
           <div class="phoneNumber">
             <div class="phoneTitle">手机号</div>
@@ -171,7 +171,7 @@
               <div class="phoneTitle">配送费</div>
               <div class="with" v-if="item.date && item.radio == 2">
                 <div class="withText" style="color:#CC4A49;font-size: 14px">
-                  ￥{{ item.deliveryCharge ? item.deliveryCharge  : 0}}
+                  ￥{{ item.deliveryCharge ? item.deliveryCharge : 0 }}
                 </div>
               </div>
               <div class="with" v-else>
@@ -445,6 +445,7 @@ export default {
     // 根据品牌ID获取配送时间段
     getTimeListByBrand(brandId, item) {
       // 21cake品牌ID是633，使用专用时间段
+      brandId = (item ? this.getRealBrandId(item) : '') || String(brandId || '');
       if (brandId && this.is21cakeBrand(brandId)) {
         const now = new Date();
         const currentHour = now.getHours();
@@ -626,28 +627,71 @@ export default {
     //   }
     // },
     // 判断订单中是否包含624或635品牌
-    has624635Brand() {
-      return this.orderList.some(item =>
-        item.cpbs == 2 && item.product && this.isBrand624635(item.product.brand_id)
-      );
+    // has624635Brand() {
+    //   return this.orderList.some(item =>
+    //     item.cpbs == 2 && item.product && this.isBrand624635(item.product.brand_id)
+    //   );
+    // },
+    // 21 点后不能约次日：诺心 624、21cake 633
+    // 兼容 brand_id 为 '0'/空/数字/字符串，真实标识可能在 product.id 或 pinpai.brand_id
+    getRealBrandId(item) {
+      if (!item || !item.product) return '';
+      const p = item.product;
+      const list = [p.brand_id, p.id, item.brand_id, item.pinpai && item.pinpai.brand_id];
+      for (const v of list) {
+        if (v !== undefined && v !== null && String(v) !== '' && String(v) !== '0') {
+          return String(v);
+        }
+      }
+      return '';
     },
+
+    isAfter21Brand(item) {
+      return ['624', '633'].includes(this.getRealBrandId(item));
+    },
+    // 19 点后不能约次日：巴黎贝甜 634、Mcake 637
+    isAfter19Brand(item) {
+      return ['634', '637'].includes(this.getRealBrandId(item));
+    },
+    hasAfter21Brand() {
+      return this.orderList.some(item => item.cpbs == 2 && this.isAfter21Brand(item));
+    },
+    hasAfter19Brand() {
+      return this.orderList.some(item => item.cpbs == 2 && this.isAfter19Brand(item));
+    },
+
+    // generateDaysList(numDays) {
+    //   const today = new Date();
+    //   const currentHour = today.getHours();
+
+    //   // 关键：624品牌晚上9点后，从后天开始生成（i从2开始）
+    //   const startDay = (this.has624635Brand() && currentHour >= 21) ? 2 : 1;
+    //   // 调试日志
+
+    //   this.daysList = []; // 记得先清空
+    //   for (let i = startDay; i < numDays; i++) {
+    //     const date = new Date(today);
+    //     date.setDate(today.getDate() + i);
+    //     this.daysList.push({
+    //       date: moment(date).format('yyyy-MM-DD'),
+    //     });
+    //   }
+    // },
     generateDaysList(numDays) {
       const today = new Date();
       const currentHour = today.getHours();
-
-      // 关键：624品牌晚上9点后，从后天开始生成（i从2开始）
-      const startDay = (this.has624635Brand() && currentHour >= 21) ? 2 : 1;
-// 调试日志
-  
-      this.daysList = []; // 记得先清空
+      const skipTomorrow =
+        (this.hasAfter19Brand() && currentHour >= 19) ||
+        (this.hasAfter21Brand() && currentHour >= 21);
+      const startDay = skipTomorrow ? 2 : 1;
+      this.daysList = [];
       for (let i = startDay; i < numDays; i++) {
         const date = new Date(today);
         date.setDate(today.getDate() + i);
-        this.daysList.push({
-          date: moment(date).format('yyyy-MM-DD'),
-        });
+        this.daysList.push({ date: moment(date).format('yyyy-MM-DD') });
       }
     },
+
     changeGreeting(item, index) {
       this.greetingList = this.greetingList.filter(item => item.indexs != index)
       this.greetingList.push({
@@ -866,15 +910,15 @@ export default {
                 order_no
               }).then(res => {
                 if (res.code == 200) {
-               
+
                   that.$router.replace({ path: "/order", query: { tabIndex: 1 } })
-                
+
                 }
               })
             }, 2500)
           } else if (res.err_msg === "get_brand_wcpay_request:fail") {
             that.$toast('支付失败！');
-          }else if (res.err_msg === "get_brand_wcpay_request:cancel") {
+          } else if (res.err_msg === "get_brand_wcpay_request:cancel") {
             that.$toast('支付已取消');
           } else {
             that.$toast('支付失败！');
@@ -1086,19 +1130,19 @@ export default {
             this.disabled = false
           }
           res.data.jiesuan_list.forEach(item => {
-          // flag=1 的蛋糕产品，手动构建配送数据
-        if (item.cpbs == 2 && item.product.flag == 1) {
-          item.product.peisong = {
-            can_take: 0,
-            can_ship: 1,      // 只能送货上门
-            can_same: 0,
-            is_distribution: item.product.delivery,
-            validate_delivery_dates: [],  // 后面通过 generateDaysList 生成
-            validate_take_dates: null,
-            delivery_text: null
-          }
-        }
-        
+            // flag=1 的蛋糕产品，手动构建配送数据
+            if (item.cpbs == 2 && item.product.flag == 1) {
+              item.product.peisong = {
+                can_take: 0,
+                can_ship: 1,      // 只能送货上门
+                can_same: 0,
+                is_distribution: item.product.delivery,
+                validate_delivery_dates: [],  // 后面通过 generateDaysList 生成
+                validate_take_dates: null,
+                delivery_text: null
+              }
+            }
+
 
             var radio = ""
             if (item.product.peisong) {
@@ -1112,7 +1156,7 @@ export default {
             }
             this.orderList.push({
               ...item,
-              radio:radio || '2',
+              radio: radio || '2',
               showDate: false,
               showTime: false,
               storeName: "",
@@ -1185,7 +1229,7 @@ export default {
           }
 
 
-            this.generateDaysList(15);
+          this.generateDaysList(15);
           // console.log(this.orderList,"this.orderList")
         }
       })
@@ -1204,7 +1248,7 @@ export default {
     },
   },
   created() {
-     
+
     this.dataDetail = JSON.parse(this.$route.query.data)
     this.getCheckout(this.dataDetail)
     this.getCard()
@@ -1233,7 +1277,7 @@ export default {
     if (sessionStorage.getItem("deliveryChargeList")) {
       this.deliveryChargeList = JSON.parse(sessionStorage.getItem("deliveryChargeList"))
     }
-     
+
     // 测试时间段功能
     setTimeout(() => {
       console.log('=== 时间段功能测试 ===');

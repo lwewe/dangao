@@ -19,7 +19,7 @@
     <!--    自助点餐-->
     <div class="leftwrap" v-if="active == 3 && flag == 0">
 
-      <img src="../../assets/newico/tp.png" alt="" style="width: 100%;">
+      <img src="http://lh.bjyxfl.com/webIndex/imgs/yxdc.png" alt="" style="width: 100%;">
       <!-- <div style="margin-top: 5px;padding: 0 10px;" @click="toNexts()">
         <van-notice-bar :text="gonggao" left-icon="volume-o" />
       </div> -->
