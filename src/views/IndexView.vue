@@ -89,7 +89,7 @@
       </div>
       <div class="birthdayBox" v-if="xfunList.length > 0">
         <!--        <div class="birthday" :style="'width:'+xfunList.length*145+'px'">-->
-        <div class="birthday">
+        <div class="birthday" v-if="flagzc != 3">
 
           <div class="listItem" v-if="flag != 0" style="position: relative"
             v-for="(item1, index) in xfunList.filter(item1 => item1.id != 17)" :key="item1.id"
@@ -104,7 +104,7 @@
 
       </div>
       <!--    蛋糕品牌-->
-      <div class="cakeBrand">
+      <div class="cakeBrand" v-if="flagzc != 3">
         <div class="brandtitleBox">
           <div class="title"><span>品牌</span><span style="color: #342C2C;margin-left: 5px;font-size: 11px;">|</span>
             <span class="bgadd" @click="addgo(1)">饮品直充</span><span class="bgadds" @click="addgo(2)">电子券</span>
@@ -196,19 +196,14 @@
       </div>
     </div> -->
     <div class="tabbar" :class="{ tabbar2: show }" ref="topScroll" v-if="tabList.length > 0">
-  <div v-if="isLoading" class="isTab"></div>
-  <div class="tabbarBox" :style="{ minWidth: tabList.length * 90 + 'px' }">
-    <div
-      class="tabItem"
-      v-for="(item, index) in tabList"
-      :key="item.id"
-      @click="changeTab(item.id, index)"
-    >
-      <div class="tabTop" :class="{ tabTop2: active == item.id }">{{ item.title }}</div>
-      <div class="tabBottom" :class="{ tabBottom2: active == item.id }">{{ item.xtitle }}</div>
+      <div v-if="isLoading" class="isTab"></div>
+      <div class="tabbarBox" :style="{ minWidth: tabList.length * 90 + 'px' }">
+        <div class="tabItem" v-for="(item, index) in tabList" :key="item.id" @click="changeTab(item.id, index)">
+          <div class="tabTop" :class="{ tabTop2: active == item.id }">{{ item.title }}</div>
+          <div class="tabBottom" :class="{ tabBottom2: active == item.id }">{{ item.xtitle }}</div>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
     <!--    "cpbs": "2", //1-商城产品 2-蛋糕-->
     <div class="listBox" :style="{ minHeight: isHeight ? 'calc(100vh - 110px)' : '' }" :class="{ fixedHeight: show }">
 
@@ -224,7 +219,7 @@ import NavigationTab from "@/components/NavigationTab.vue";
 import { getCakeIndex, getCakeProductList } from "@/api";
 import City from "@/components/City.vue";
 import ShopList from "@/components/ShopList.vue";
-import { getIsShowOder, getIsShowOders, sxfcard, brandnew, ElectronLists } from '@/api/service'
+import { getIsShowOder, getIsShowOders, sxfcard, CakeXzcard, brandnew, ElectronLists } from '@/api/service'
 export default {
   name: "IndexView",
   components: {
@@ -258,7 +253,8 @@ export default {
       isCityId: true,
       kefu: "",
       addbanner: '',
-      brandnewlist: []
+      brandnewlist: [],
+      flagzc: ''
     }
   },
   methods: {
@@ -273,7 +269,15 @@ export default {
         }
       })
     },
-
+    CakeXzcards() {
+      CakeXzcard().then(res => {
+        if (res.code == 200) {
+            this.flagzc = res.data.flag
+      //  
+          // this.flagzc = 2
+        }
+      })
+    },
 
 
     toNexts(path) {
@@ -491,7 +495,7 @@ export default {
     this.kefu = localStorage.getItem("kefu")
 
     this.sxfcards()
-
+    this.CakeXzcards()
 
     if (sessionStorage.getItem("cityName") && sessionStorage.getItem("cityId")) {
       this.getCakeIndexList()
@@ -916,18 +920,19 @@ export default {
   padding: 7px 15px;
   margin-top: 5px;
   position: relative;
- -webkit-overflow-scrolling: touch;
+  -webkit-overflow-scrolling: touch;
+
   .tabbarBox {
     display: flex;
     align-items: center;
     // gap: 20px;
-    width: 100%; 
+    width: 100%;
   }
 
   .tabItem {
     // width: 100%;
-      flex: 1 1 0;          // 关键2：允许伸缩，基准 0
-    min-width: 90px;      // 关键3：最小宽度，防止太窄
+    flex: 1 1 0; // 关键2：允许伸缩，基准 0
+    min-width: 90px; // 关键3：最小宽度，防止太窄
     box-sizing: border-box;
   }
 
@@ -935,7 +940,7 @@ export default {
     //font-weight: bold;
     text-align: center;
     font-size: 15px;
-    white-space: nowrap; 
+    white-space: nowrap;
   }
 
   .tabBottom {

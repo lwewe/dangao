@@ -226,6 +226,14 @@ export function sxfcard(data) {
         ...data
     });
 }
+export function CakeXzcard(data) {
+    return setaxios.post("Cake/xzcard", {
+        channel_no:store.state.channel_no,
+        token: localStorage.getItem("token"),
+        ...data
+    });
+}
+
 export function brandnew(data) {
     return setaxios.post("Dangao/brand", {
         channel_no:store.state.channel_no,
