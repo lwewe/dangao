@@ -5,6 +5,7 @@ import store from "@/store";
 export function getCakeIndex(data) {
     return setaxios.post("Cake/index", {
         channel_no:store.state.channel_no,
+        token: localStorage.getItem("token"),
         cid:sessionStorage.getItem("cityId"),
         ...data
     });

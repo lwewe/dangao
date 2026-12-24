@@ -69,14 +69,14 @@
     <!--    center-->
     <div class="centerBox" ref="centerBox">
       <div class="flexBox" v-if="funList.length > 0">
-        <div class="toHome" v-for="(item, index) in funList.slice(0, 1)" :key="item.id" @click="toNext(item, index)">
+        <div class="toHome"   v-for="(item, index) in funList.slice(0, 1)" :key="item.id" @click="toNext(item, index)">
           <img class="img imgTitle" :src="item.img" alt="">
           <div class="titleBox">
             <div class="title">{{ item.title }}</div>
             <div class="text">{{ item.xtitle }}</div>
           </div>
         </div>
-        <div class="toHome" style="display: flex;flex-direction: column;gap: 5px">
+        <div class="toHome" v-if="flagzc != 3" style="display: flex;flex-direction: column;gap: 5px">
           <div style="position: relative" v-for="(item, index) in funList.slice(1, 3)" :key="item.id"
             @click="toNext(item, index)">
             <img class="img imgTitle" :src="item.img" alt="">
@@ -274,7 +274,7 @@ export default {
         if (res.code == 200) {
             this.flagzc = res.data.flag
       //  
-          // this.flagzc = 2
+          // this.flagzc = 3
         }
       })
     },
