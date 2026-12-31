@@ -1,5 +1,5 @@
 <template>
-  <div class="distancestore">
+  <div class="distancestore" style="display: none;">
     <ReturnBack :rcolor="'#fff'" :bcolor="'rgba(218,218,218,0.26)'"></ReturnBack>
     <NProgress v-if="loadingflag" />
     <div class="logo" style="width: 100%;">
